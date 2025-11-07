@@ -16,6 +16,10 @@ pub fn main() !void {
     //yazap.Arg.booleanOption("version", 'v', "Check the version of Template Runner."),
     //);
 
+    // -----------------------------------------------------------------------
+    // COMMANDS
+    // -----------------------------------------------------------------------
+
     // zig command
     var zig_cmd = app.createCommand("zig", "Create a new Zig project.");
 
@@ -43,6 +47,32 @@ pub fn main() !void {
     try svelte_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new svelte project with default templates. "));
 
     try tr.addSubcommand(svelte_cmd);
+
+    // bash command
+    var bash_cmd = app.createCommand("bash", "Create a new bash project.");
+
+    try bash_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new bash project with default templates. "));
+
+    try tr.addSubcommand(bash_cmd);
+
+    // lua command
+    var lua_cmd = app.createCommand("lua", "Create a new lua project.");
+
+    try lua_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new lua project with default templates. "));
+
+    try tr.addSubcommand(lua_cmd);
+
+    // elixir command
+    var elixir_cmd = app.createCommand("elixir", "Create a new elixir project.");
+
+    try elixir_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new elixir project with default templates. "));
+
+    try tr.addSubcommand(elixir_cmd);
+
+    // -----------------------------------------------------------------------
+    // PARSING
+    // -----------------------------------------------------------------------
+
     // Checking and executing commands
     // Get the parse result.
     const matches = try app.parseProcess();
@@ -68,6 +98,7 @@ pub fn main() !void {
         return;
     }
 
+    // nix command
     if (matches.subcommandMatches("nix")) |zig_cmd_matches| {
         if (zig_cmd_matches.containsArg("default")) {
             std.debug.print("Let's create a new Nix project with default templates. <default>\n", .{});
