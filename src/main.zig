@@ -3,6 +3,7 @@ const yazap = @import("yazap");
 const log = std.log;
 
 pub fn main() !void {
+    log.defaultLog(std.log.Level.info, .default, "", .{});
     const allocator = std.heap.page_allocator;
 
     var app = yazap.App.init(allocator, "tr", "My custom Zig Template Runner");
@@ -94,6 +95,7 @@ pub fn main() !void {
             return;
         } else {
             std.debug.print("Let's create a new Zig project. <no args>\n", .{});
+            _ = handleZig();
         }
         return;
     }
@@ -108,4 +110,46 @@ pub fn main() !void {
         }
         return;
     }
+}
+
+fn handleZig() bool {
+    if (!checkFolderZig()) {
+        log.err("\x1b[31mCould not create the templates folder\n", .{});
+        return false;
+    }
+
+    _ = copyTemplatesZig();
+
+    return true;
+}
+
+fn checkFolderZig() bool {
+    const cwd = std.fs.cwd();
+    if (cwd.access("templates/zig", .{ .mode = .read_write })) |_| {
+        return true;
+    } else |_| {
+        log.info("Zig templates folder not found.\n", .{});
+        cwd.makeDir("templates/zig") catch |creationError| {
+            log.err("\x1b[31mError creating the zig templates folder. [{!}]\n", .{creationError});
+            return false;
+        };
+        _ = cwd.openDir("templates/zig", .{}) catch |err| {
+            log.err("\x1b[31mError accessing the newly created zig templates folder. [{!}]\n", .{err});
+            return false;
+        };
+        return true;
+    }
+    return false;
+}
+
+fn copyTemplatesZig() bool {
+    const cwd = std.fs.cwd();
+    var pathBuffer: [1024]u8 = undefined;
+    const exeFolder = std.fs.selfExeDirPath(&pathBuffer) catch |err| {
+        log.err("\x1b[31mCould not retrieve path to the main program [{!}]\n", .{err});
+        return false;
+    };
+    log.debug("Path to the main exe: {s}\n", .{exeFolder});
+    _ = cwd;
+    return true;
 }
