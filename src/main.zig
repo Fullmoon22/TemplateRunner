@@ -121,18 +121,19 @@ pub fn main() !void {
 }
 
 fn handleZig() bool {
-    if (!checkFolderZig()) {
+    const cwd = std.fs.cwd();
+    if (!checkFolderZig(cwd)) {
         log.err("\x1b[31mCould not create the templates folder\n", .{});
         return false;
     }
 
-    _ = copyTemplatesZig();
+    _ = copyTemplatesZig(cwd);
 
     return true;
 }
 
-fn checkFolderZig() bool {
-    const cwd = std.fs.cwd();
+fn checkFolderZig(cwd: std.fs.Dir) bool {
+    //const cwd = std.fs.cwd();
     if (cwd.access("templates/zig", .{ .mode = .read_write })) |_| {
         return true;
     } else |_| {
@@ -150,17 +151,18 @@ fn checkFolderZig() bool {
     return false;
 }
 
-fn copyTemplatesZig() bool {
+fn copyTemplatesZig(cwdtmp: std.fs.Dir) bool {
     //const cwd = std.fs.cwd();
     //const cwd = std.fs.openDirAbsolute(getDirectoryPath(std.fs.cwd()) orelse return false, .{ .access_sub_paths = true, .iterate = true }) catch return false;
-    const cwdtmp = std.fs.cwd();
+    //var cwdtmp = std.fs.cwd();
     const cwd = cwdtmp.openDir(".", .{ .access_sub_paths = true, .iterate = true }) catch return false;
     const cwdPathTMP = getDirectoryPath(cwd) orelse {
         log.err("CopyTemplatesZig: cwdPath returned null.\n", .{});
         return false;
     };
     log.debug("copyTemplatesZig: Returned cwd path: [{s}]\n", .{cwdPathTMP});
-    const cwdPath = allocator.dupe(u8, cwdPathTMP) catch return false;
+    //const cwdPath = allocator.dupe(u8, cwdPathTMP) catch return false;
+    const cwdPath = cwdPathTMP;
     log.debug("CopyTemplatesZig: returned cwd path after duping: [{s}]\n", .{cwdPath});
     const lang: []const u8 = "zig";
     const templatesDirPathTMP = searchTemplatesFolder(lang) orelse {
@@ -175,7 +177,7 @@ fn copyTemplatesZig() bool {
         return false;
     };
     log.debug("copyTemplatesZig: Found the templates folder.\n", .{});
-    const stats = copyFiles(templatesDirPath, cwdPathTMP, "zig") catch |err| {
+    const stats = copyFiles(templatesDirPath, "zig") catch |err| {
         log.err("CopyTemplatesZig: There has been an error while trying to copy files over: [{!}]", .{err});
         return false;
     };
@@ -237,8 +239,11 @@ fn searchTemplatesFolder(language: []const u8) ?[]const u8 {
     return null;
 }
 
-fn copyFiles(templatesDirPath: []const u8, cwdPath: []const u8, language: []const u8) !CopyResult {
+fn copyFiles(templatesDirPath: []const u8, language: []const u8) !CopyResult {
     //const openFolder = templatesDir.op
+
+    const cwd = std.fs.cwd();
+    const cwdPath = getDirectoryPath(cwd) orelse return error.cwdtmpPath;
 
     log.debug("CopyFiles: I got to the start of copyfiles\n", .{});
 
@@ -246,13 +251,15 @@ fn copyFiles(templatesDirPath: []const u8, cwdPath: []const u8, language: []cons
 
     var templatesDir = try std.fs.openDirAbsolute(templatesDirPath, .{ .access_sub_paths = true, .iterate = true });
     log.debug("I could get templatesDir\n", .{});
-    const cwd = try std.fs.openDirAbsolute(cwdPath, .{ .iterate = true });
+    const absPath = std.fs.path.isAbsolute(cwdPath);
+    log.debug("copyFiles: {s} {s} absolute\n", .{ cwdPath, if (absPath) "is" else "is not" });
+    const opencwd = try std.fs.openDirAbsolute(cwdPath, .{ .iterate = true });
     //defer {
     //templatesDir.close();
     //cwd.close();
     //}
     log.debug("CopyFiles: Templates dir: [{any}]\n", .{templatesDir});
-    log.debug("CopyFiles: cwd dir: [{any}]\n", .{cwd});
+    log.debug("CopyFiles: cwd dir: [{any}]\n", .{opencwd});
     var walker = try templatesDir.walk(allocator);
 
     log.debug("CopyFiles: Created the walker\n", .{});
@@ -306,14 +313,24 @@ fn copyFiles(templatesDirPath: []const u8, cwdPath: []const u8, language: []cons
 // HELPERS
 // ------------------------------------------------------------------------------------------
 
+//fn getDirectoryPath(dir: std.fs.Dir) ?[]const u8 {
+//var buffer: [1024]u8 = undefined;
+//log.debug("GetDirectoryPath: Dir arrived: [{any}]\n", .{dir});
+//const returnPath = dir.realpath(".", &buffer) catch |err| {
+//log.debug("GetDirectoryPath: \x1b[31mThere was an error retrieving the path of a folder. [{!}]\n", .{err});
+//return null;
+//};
+//log.debug("getDirectoryPath: Returned path: [{s}]\n", .{returnPath});
+//return returnPath;
+//}
+
 fn getDirectoryPath(dir: std.fs.Dir) ?[]const u8 {
     var buffer: [1024]u8 = undefined;
-    log.debug("GetDirectoryPath: Dir arrived: [{any}]\n", .{dir});
-    const returnPath = dir.realpath(".", &buffer) catch |err| {
+    const path = dir.realpath(".", &buffer) catch |err| {
         log.debug("GetDirectoryPath: \x1b[31mThere was an error retrieving the path of a folder. [{!}]\n", .{err});
         return null;
     };
-    log.debug("getDirectoryPath: Returned path: [{s}]\n", .{returnPath});
+    const returnPath: []const u8 = allocator.dupe(u8, path) catch return null;
     return returnPath;
 }
 
