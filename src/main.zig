@@ -9,6 +9,8 @@ const DirOrPath = union(enum) {
     path: []u8,
 };
 
+const CopyResult = struct { success: u8, failure: u8, ignored: u8 };
+
 pub fn main() !void {
     log.defaultLog(std.log.Level.info, .default, "", .{});
 
@@ -149,51 +151,173 @@ fn checkFolderZig() bool {
 }
 
 fn copyTemplatesZig() bool {
-    const cwd = std.fs.cwd();
-    var pathBuffer: [1024]u8 = undefined;
-    var templatesFolder: std.fs.Dir = undefined;
-    const exeDirPath = std.fs.selfExeDirPath(&pathBuffer) catch |err| {
-        log.err("\x1b[31mCould not retrieve path to the main program [{!}]\n", .{err});
+    //const cwd = std.fs.cwd();
+    //const cwd = std.fs.openDirAbsolute(getDirectoryPath(std.fs.cwd()) orelse return false, .{ .access_sub_paths = true, .iterate = true }) catch return false;
+    const cwdtmp = std.fs.cwd();
+    const cwd = cwdtmp.openDir(".", .{ .access_sub_paths = true, .iterate = true }) catch return false;
+    const cwdPathTMP = getDirectoryPath(cwd) orelse {
+        log.err("CopyTemplatesZig: cwdPath returned null.\n", .{});
         return false;
     };
-    log.debug("Path to the main exe: {s}\n", .{exeDirPath});
+    log.debug("copyTemplatesZig: Returned cwd path: [{s}]\n", .{cwdPathTMP});
+    const cwdPath = allocator.dupe(u8, cwdPathTMP) catch return false;
+    log.debug("CopyTemplatesZig: returned cwd path after duping: [{s}]\n", .{cwdPath});
+    const lang: []const u8 = "zig";
+    const templatesDirPathTMP = searchTemplatesFolder(lang) orelse {
+        log.err("CopyTemplatesZig: templatesDir returned null.\n", .{});
+        return false;
+    };
+    const templatesDirPath: []const u8 = allocator.dupe(u8, templatesDirPathTMP) catch return false;
+    log.debug("CopyTemplatesZig: Retrieved path to the templates dir: [{s}]\n", .{templatesDirPath});
+    log.debug("copyTemplatesZig: I could find the templates dir.\n", .{});
+    cwd.makePath("templates/zig") catch |err| {
+        log.err("CopyTemplatesZig: Couldn't create the templates/zig folder [{!}]\n", .{err});
+        return false;
+    };
+    log.debug("copyTemplatesZig: Found the templates folder.\n", .{});
+    const stats = copyFiles(templatesDirPath, cwdPathTMP, "zig") catch |err| {
+        log.err("CopyTemplatesZig: There has been an error while trying to copy files over: [{!}]", .{err});
+        return false;
+    };
 
-    const exeDir = std.fs.openDirAbsolute(exeDirPath, .{ .access_sub_paths = true }) catch |err| {
-        log.err("\x1b[31mCould not open the directory of the main program. [{!}]\n", .{err});
-        return false;
-    };
+    std.debug.print("CopyTemplatesZig: There have been {d} successful copies and {d} failed ones.\n{d} files ignored.\n", .{ stats.success, stats.failure, stats.ignored });
 
-    const parentDirPath = getParentDirectory(exeDirPath);
-    var parentDir = std.fs.openDirAbsolute(parentDirPath, .{ .access_sub_paths = true, .iterate = true }) catch |err| {
-        log.err("\x1b[31mCould not open the parent directory of the main program. [{!}]\n", .{err});
-        return false;
-    };
-    const walker = parentDir.walk(allocator) catch |err| {
-        log.err("CopyTemplatesZig: Could not create the walker for the parent folder. [{!}]\n", .{err});
-        return false;
-    };
-    var i: u8 = 0;
-    while (true) : (i += 1) {
-        const currentEntry = walker.next() catch return false;
-
-        if (currentEntry) |current| {
-            if (current.dir.openDir("templates", .{ .access_sub_paths = true, .iterate = true })) |foundTemplatesFolder| {
-                templatesFolder = foundTemplatesFolder;
-                break;
-            } else |err| {
-                switch (err) {
-                    .BadPathName => {},
-                }
-            }
-            std.debug.print("Walker: {d} - {any}\n", .{});
-        }
-    }
-    std.debug.print("What's a walker? {any}\n", .{walker});
-    _ = cwd;
-    _ = exeDir;
     return true;
 }
 
+fn searchTemplatesFolder(language: []const u8) ?[]const u8 {
+    var pathBuffer: [1024]u8 = undefined;
+    const exeDirPath = std.fs.selfExeDirPath(&pathBuffer) catch |err| {
+        log.err("\x1b[31mCould not retrieve path to the main program [{!}]\n", .{err});
+        return null;
+    };
+    log.debug("Path to the main exe: {s}\n", .{exeDirPath});
+
+    var exeDir = std.fs.openDirAbsolute(exeDirPath, .{ .access_sub_paths = true, .iterate = true }) catch |err| {
+        log.err("\x1b[31mCould not open the directory of the main program. [{!}]\n", .{err});
+        return null;
+    };
+    defer exeDir.close();
+
+    // Search for templates folder by walking through parent directories
+    var dirToCheck = exeDir;
+    var attempts: u8 = 0;
+    const maxAttempts = 10; // Prevent infinite loop
+
+    while (attempts < maxAttempts) : (attempts += 1) {
+
+        // TODO: Refactor this to work with dir paths instead of std.fs.Dir directly.
+
+        // Check if "templates" exists in current directory
+        if (dirToCheck.openDir("templates", .{ .access_sub_paths = true, .iterate = true })) |templatesDir| {
+            //defer dirToCheck.close();
+            const templatesPath = getDirectoryPath(templatesDir) orelse return null;
+            log.debug("Found templates folder! [{s}]\n", .{templatesPath});
+            var languageFolder = templatesDir.openDir(language, .{ .access_sub_paths = true, .iterate = true }) catch |err| {
+                log.err("LanguageFolder: There was an error opening the language/{s} folder. [{!}]\n", .{ language, err });
+                return null;
+            };
+            defer languageFolder.close();
+            log.debug("Opened the templates {s} folder\n", .{language});
+            const languageFolderPath = getDirectoryPath(languageFolder) orelse return null;
+            log.debug("SearchTemplatesFolder: Language Folder Path: [{s}]\n", .{languageFolderPath});
+            return languageFolderPath;
+        } else |_| {
+            // Templates folder not found, move to parent directory
+            if (dirToCheck.openDir("..", .{ .access_sub_paths = true, .iterate = true })) |parentDir| {
+                dirToCheck.close();
+                dirToCheck = parentDir;
+            } else |err| {
+                log.err("Could not open parent directory: {!}\n", .{err});
+                dirToCheck.close();
+                return null;
+            }
+        }
+    }
+    return null;
+}
+
+fn copyFiles(templatesDirPath: []const u8, cwdPath: []const u8, language: []const u8) !CopyResult {
+    //const openFolder = templatesDir.op
+
+    log.debug("CopyFiles: I got to the start of copyfiles\n", .{});
+
+    log.debug("Paths:\nTemplatesDirPath: [{s}]\ncwd: [{s}]\n", .{ templatesDirPath, cwdPath });
+
+    var templatesDir = try std.fs.openDirAbsolute(templatesDirPath, .{ .access_sub_paths = true, .iterate = true });
+    log.debug("I could get templatesDir\n", .{});
+    const cwd = try std.fs.openDirAbsolute(cwdPath, .{ .iterate = true });
+    //defer {
+    //templatesDir.close();
+    //cwd.close();
+    //}
+    log.debug("CopyFiles: Templates dir: [{any}]\n", .{templatesDir});
+    log.debug("CopyFiles: cwd dir: [{any}]\n", .{cwd});
+    var walker = try templatesDir.walk(allocator);
+
+    log.debug("CopyFiles: Created the walker\n", .{});
+
+    var success: u8 = 0;
+    var failure: u8 = 0;
+    var ignored: u8 = 0;
+
+    while (try walker.next()) |entry| {
+        log.debug("Into the walker", .{});
+        switch (@TypeOf(entry)) {
+            std.fs.File => {
+                log.debug("copyFiles: Found a file! [{s}]", .{entry.basename});
+                const currentFile = try std.fs.path.join(allocator, .{ templatesDir, entry.basename }) catch |err| {
+                    failure += 1;
+                    return err;
+                };
+                const copyPath = std.fs.path.join(allocator, .{ cwd, "templates", language, entry.basename }) catch |err| {
+                    failure += 1;
+                    return err;
+                };
+                std.fs.copyFileAbsolute(currentFile, copyPath, .{}) catch |err| {
+                    failure += 1;
+                    return err;
+                };
+                success += 1;
+            },
+            std.fs.Dir => {
+                @compileError("CopyFiles is currently unimplemented for Dirs");
+                //var walker2 = try entry.walk(allocator);
+                //defer walker2.deinit();
+                //while (try walker2.next()) |subentry| {
+
+                //}
+            },
+            else => {
+                log.warn("CopyFiles: Unsupported file type. [{s}]\nIgnoring.\n", .{entry.basename});
+                ignored += 1;
+            },
+        }
+    }
+    //const Result = struct { success: u8, failure: u8, ignored: u8 };
+    //const result = Result{ .success = success, .failure = failure, .ignored = ignored };
+    //return result;
+    log.debug("Returning results of CopyFiles\n", .{});
+    const result = CopyResult{ .success = success, .failure = failure, .ignored = ignored };
+    return result;
+}
+
+// ------------------------------------------------------------------------------------------
+// HELPERS
+// ------------------------------------------------------------------------------------------
+
+fn getDirectoryPath(dir: std.fs.Dir) ?[]const u8 {
+    var buffer: [1024]u8 = undefined;
+    log.debug("GetDirectoryPath: Dir arrived: [{any}]\n", .{dir});
+    const returnPath = dir.realpath(".", &buffer) catch |err| {
+        log.debug("GetDirectoryPath: \x1b[31mThere was an error retrieving the path of a folder. [{!}]\n", .{err});
+        return null;
+    };
+    log.debug("getDirectoryPath: Returned path: [{s}]\n", .{returnPath});
+    return returnPath;
+}
+
+// TODO: Remove this function
 fn getParentDirectory(dir: anytype) []const u8 {
     switch (@TypeOf(dir)) {
         std.fs.Dir => {
