@@ -151,6 +151,7 @@ fn checkFolderZig() bool {
 fn copyTemplatesZig() bool {
     const cwd = std.fs.cwd();
     var pathBuffer: [1024]u8 = undefined;
+    var templatesFolder: std.fs.Dir = undefined;
     const exeDirPath = std.fs.selfExeDirPath(&pathBuffer) catch |err| {
         log.err("\x1b[31mCould not retrieve path to the main program [{!}]\n", .{err});
         return false;
@@ -167,12 +168,26 @@ fn copyTemplatesZig() bool {
         log.err("\x1b[31mCould not open the parent directory of the main program. [{!}]\n", .{err});
         return false;
     };
-    //.headers = .{ .host = .{ .override = "ZigDiscordElaborator1.0" } }
     const walker = parentDir.walk(allocator) catch |err| {
         log.err("CopyTemplatesZig: Could not create the walker for the parent folder. [{!}]\n", .{err});
         return false;
     };
+    var i: u8 = 0;
+    while (true) : (i += 1) {
+        const currentEntry = walker.next() catch return false;
 
+        if (currentEntry) |current| {
+            if (current.dir.openDir("templates", .{ .access_sub_paths = true, .iterate = true })) |foundTemplatesFolder| {
+                templatesFolder = foundTemplatesFolder;
+                break;
+            } else |err| {
+                switch (err) {
+                    .BadPathName => {},
+                }
+            }
+            std.debug.print("Walker: {d} - {any}\n", .{});
+        }
+    }
     std.debug.print("What's a walker? {any}\n", .{walker});
     _ = cwd;
     _ = exeDir;
