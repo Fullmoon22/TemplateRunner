@@ -2,9 +2,15 @@ const std = @import("std");
 const yazap = @import("yazap");
 const log = std.log;
 
+const allocator = std.heap.page_allocator;
+
+const DirOrPath = union(enum) {
+    dir: std.fs.Dir,
+    path: []u8,
+};
+
 pub fn main() !void {
     log.defaultLog(std.log.Level.info, .default, "", .{});
-    const allocator = std.heap.page_allocator;
 
     var app = yazap.App.init(allocator, "tr", "My custom Zig Template Runner");
     defer app.deinit();
@@ -145,11 +151,57 @@ fn checkFolderZig() bool {
 fn copyTemplatesZig() bool {
     const cwd = std.fs.cwd();
     var pathBuffer: [1024]u8 = undefined;
-    const exeFolder = std.fs.selfExeDirPath(&pathBuffer) catch |err| {
+    const exeDirPath = std.fs.selfExeDirPath(&pathBuffer) catch |err| {
         log.err("\x1b[31mCould not retrieve path to the main program [{!}]\n", .{err});
         return false;
     };
-    log.debug("Path to the main exe: {s}\n", .{exeFolder});
+    log.debug("Path to the main exe: {s}\n", .{exeDirPath});
+
+    const exeDir = std.fs.openDirAbsolute(exeDirPath, .{ .access_sub_paths = true }) catch |err| {
+        log.err("\x1b[31mCould not open the directory of the main program. [{!}]\n", .{err});
+        return false;
+    };
+
+    const parentDirPath = getParentDirectory(exeDirPath);
+    var parentDir = std.fs.openDirAbsolute(parentDirPath, .{ .access_sub_paths = true, .iterate = true }) catch |err| {
+        log.err("\x1b[31mCould not open the parent directory of the main program. [{!}]\n", .{err});
+        return false;
+    };
+    //.headers = .{ .host = .{ .override = "ZigDiscordElaborator1.0" } }
+    const walker = parentDir.walk(allocator) catch |err| {
+        log.err("CopyTemplatesZig: Could not create the walker for the parent folder. [{!}]\n", .{err});
+        return false;
+    };
+
+    std.debug.print("What's a walker? {any}\n", .{walker});
     _ = cwd;
+    _ = exeDir;
     return true;
+}
+
+fn getParentDirectory(dir: anytype) []const u8 {
+    switch (@TypeOf(dir)) {
+        std.fs.Dir => {
+            @compileError("GetParentDirectory is currently unimplemented for Dirs");
+            //std.debug.print("GetParentDirectory found a Dir!\n", .{});
+            //const meta = std.fs.Dir.metadata() catch |err| {
+            //log.err("GetParentDirectory: Could not retrieve metadata for the passed folder. [{!}]\n", .{err});
+            //return "";
+            //};
+            // TODO: Find a way to get the path
+            //_ = meta;
+            //return "";
+        },
+        []const u8 => {
+            if (std.fs.path.dirname(dir)) |parent| {
+                std.debug.print("Parent directory: '{s}'\n", .{parent});
+                log.info("GetParentDirectory: Parent directory of {s} is {s}\n", .{ dir, parent });
+                return parent;
+            } else {
+                std.debug.print("No parent directory (root or empty)\n", .{});
+                return "";
+            }
+        },
+        else => @compileError("Expected std.fs.Dir or []const u8, found " ++ @typeName(@TypeOf(dir))),
+    }
 }
