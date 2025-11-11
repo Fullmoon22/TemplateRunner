@@ -132,12 +132,13 @@ fn handleZig() bool {
 }
 
 fn checkFolderZig() bool {
+    // TODO: Convert to generic
     const cwd = std.fs.cwd();
     if (cwd.access("templates/zig", .{ .mode = .read_write })) |_| {
         return true;
     } else |_| {
         log.info("Zig templates folder not found.\n", .{});
-        cwd.makeDir("templates/zig") catch |creationError| {
+        cwd.makePath("templates/zig") catch |creationError| {
             log.err("\x1b[31mError creating the zig templates folder. [{!}]\n", .{creationError});
             return false;
         };
@@ -151,6 +152,7 @@ fn checkFolderZig() bool {
 }
 
 fn copyTemplatesZig() bool {
+    // TODO: Convert to generic
     //const cwd = cwdtmp.openDir(".", .{ .access_sub_paths = true, .iterate = true }) catch return false;
     const cwd = std.fs.cwd();
 
@@ -195,6 +197,9 @@ fn searchTemplatesFolder(language: []const u8) ?[]const u8 {
 
     while (attempts < maxAttempts) : (attempts += 1) {
         // Check if "templates" exists in current directory
+        var buffer: [1024]u8 = undefined;
+        const dirToCheckPath = dirToCheck.realpath(".", &buffer) catch return null;
+        log.debug("SearchTemplatesFolder: Searching through {s} [Attempt: {d}]\n", .{ dirToCheckPath, attempts });
         if (dirToCheck.openDir("templates", .{ .access_sub_paths = true, .iterate = true })) |templatesDir| {
             //defer dirToCheck.close();
             //const templatesPath = getDirectoryPath(templatesDir) orelse return null;
@@ -223,10 +228,12 @@ fn searchTemplatesFolder(language: []const u8) ?[]const u8 {
     return null;
 }
 
-fn copyFiles(templatesDirPath: []const u8, language: []const u8) !CopyResult {
+fn copyFiles2(templatesDirPath: []const u8, language: []const u8) !CopyResult {
     //const openFolder = templatesDir.op
 
+    var buffer: [1024]u8 = undefined;
     const cwd = std.fs.cwd();
+    const cwdPath = try cwd.realpath(".", &buffer);
     var templatesDir = try std.fs.openDirAbsolute(templatesDirPath, .{ .access_sub_paths = true, .iterate = true });
     var walker = try templatesDir.walk(allocator);
 
@@ -234,34 +241,72 @@ fn copyFiles(templatesDirPath: []const u8, language: []const u8) !CopyResult {
     var failure: u8 = 0;
     var ignored: u8 = 0;
 
+    // copyFolderFiles(sourcePath: []const u8, destPath: []const u8)
+    // sourcePath must be the path to the templates/language close to the executable (in the nix-store)
+    // destPath must be the templates/language directory of the cwd
+
     while (try walker.next()) |entry| {
         log.debug("Into the walker", .{});
-        switch (@TypeOf(entry)) {
-            std.fs.File => {
+        switch (entry.kind) {
+            std.fs.File.Kind.file => {
                 log.debug("copyFiles: Found a file! [{s}]", .{entry.basename});
-                const currentFile = try std.fs.path.join(allocator, .{ templatesDir, entry.basename }) catch |err| {
+                const currentFile = std.fs.path.join(allocator, &.{ templatesDirPath, entry.basename }) catch |err| {
                     failure += 1;
                     return err;
                 };
-                const copyPath = std.fs.path.join(allocator, .{ cwd, "templates", language, entry.basename }) catch |err| {
+                const copyPath = std.fs.path.join(allocator, &.{ cwdPath, "templates", language, entry.basename }) catch |err| {
                     failure += 1;
                     return err;
                 };
+                log.debug("CopyFiles: currentFile: [{s}]\nCopyPath = [{s}]\n", .{ currentFile, copyPath });
                 std.fs.copyFileAbsolute(currentFile, copyPath, .{}) catch |err| {
+                    failure += 1;
+                    return err;
+                };
+                _ = std.fs.openFileAbsolute(copyPath, .{ .mode = .read_write }) catch |err| {
+                    log.err("Could not open the 'copied' file at [{s}]\n[{!}]\n", .{ copyPath, err });
                     failure += 1;
                     return err;
                 };
                 success += 1;
             },
-            std.fs.Dir => {
-                @compileError("CopyFiles is currently unimplemented for Dirs");
+            std.fs.File.Kind.directory => {
+                // TODO: Implement. Probably gonna have to be recursive, so I guess it needs serious and good refactoring.
+                //@compileError("CopyFiles is currently unimplemented for Dirs");
+                log.err("CopyFiles is currently not implemented for directories.\n", .{});
+                continue;
             },
             else => {
-                log.warn("CopyFiles: Unsupported file type. [{s}]\nIgnoring.\n", .{entry.basename});
+                log.warn("CopyFiles: Unsupported file type. [{s}] [Type: {any}] [Kind: {any}]\nIgnoring.\n", .{ entry.basename, @TypeOf(entry), entry.kind });
                 ignored += 1;
             },
         }
     }
+    const result = CopyResult{ .success = success, .failure = failure, .ignored = ignored };
+    return result;
+}
+
+fn copyFiles(templatesDirPath: []const u8, language: []const u8) !CopyResult {
+    var buffer: [1024]u8 = undefined;
+    const cwd = std.fs.cwd();
+    const cwdPath = try cwd.realpath(".", &buffer);
+
+    const success: u8 = 0;
+    const failure: u8 = 0;
+    const ignored: u8 = 0;
+
+    // copyFolderFiles(sourcePath: []const u8, destPath: []const u8)
+    // sourcePath must be the path to the templates/language close to the executable (in the nix-store)
+    // destPath must be the templates/language directory of the cwd
+
+    const sourcePath = templatesDirPath;
+    const destPath = try std.fs.path.join(allocator, &.{ cwdPath, "templates", language });
+
+    copyFolderFiles(sourcePath, destPath) catch |err| {
+        log.err("CopyFiles: There was an error from copyFolderFiles: [{!}]\n", .{err});
+        return err;
+    };
+
     const result = CopyResult{ .success = success, .failure = failure, .ignored = ignored };
     return result;
 }
@@ -278,4 +323,44 @@ fn getDirectoryPath(dir: std.fs.Dir) ?[]const u8 {
     };
     const returnPath: []const u8 = allocator.dupe(u8, path) catch return null;
     return returnPath;
+}
+
+fn copyFolderFiles(sourcePath: []const u8, destPath: []const u8) !void {
+    // SourcePath is the path to the templates/language-of-choice in the nix-store close to the executable.
+    // destPath is the templates/language-of-choice after the cwd.
+    var sourceDir = try std.fs.openDirAbsolute(sourcePath, .{ .access_sub_paths = true, .iterate = true });
+    //const destDir = try std.fs.openDirAbsolute(destPath, .{ .access_sub_paths = true, .iterate = true });
+    var walker = try sourceDir.walk(allocator);
+
+    while (try walker.next()) |entry| {
+        log.debug("Into the walker", .{});
+        switch (entry.kind) {
+            std.fs.File.Kind.file => {
+                log.debug("copyFiles: Found a file! [{s}]", .{entry.basename});
+                const currentFile = std.fs.path.join(allocator, &.{ sourcePath, entry.basename }) catch |err| {
+                    return err;
+                };
+                const copyPath = std.fs.path.join(allocator, &.{ destPath, entry.basename }) catch |err| {
+                    return err;
+                };
+                log.debug("CopyFiles: currentFile: [{s}]\nCopyPath = [{s}]\n", .{ currentFile, copyPath });
+                std.fs.copyFileAbsolute(currentFile, copyPath, .{}) catch |err| {
+                    return err;
+                };
+                _ = std.fs.openFileAbsolute(copyPath, .{ .mode = .read_write }) catch |err| {
+                    log.err("Could not open the 'copied' file at [{s}]\n[{!}]\n", .{ copyPath, err });
+                    return err;
+                };
+            },
+            std.fs.File.Kind.directory => {
+                // TODO: Implement. Probably gonna have to be recursive, so I guess it needs serious and good refactoring.
+                //@compileError("CopyFiles is currently unimplemented for Dirs");
+                log.err("CopyFiles is currently not implemented for directories.\n", .{});
+                continue;
+            },
+            else => {
+                log.warn("CopyFiles: Unsupported file type. [{s}] [Type: {any}] [Kind: {any}]\nIgnoring.\n", .{ entry.basename, @TypeOf(entry), entry.kind });
+            },
+        }
+    }
 }
