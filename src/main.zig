@@ -12,7 +12,7 @@ const DirOrPath = union(enum) {
 const CopyResult = struct { success: u8, failure: u8, ignored: u8 };
 
 pub fn main() !void {
-    log.defaultLog(std.log.Level.info, .default, "", .{});
+    //log.defaultLog(std.log.Level.info, .default, "", .{});
 
     var app = yazap.App.init(allocator, "tr", "My custom Zig Template Runner");
     defer app.deinit();
@@ -20,6 +20,7 @@ pub fn main() !void {
     // Adding commands
     var tr = app.rootCommand();
 
+    // preserved as example.
     //try tr.addArg(yazap.Arg.positional("LANGUAGE", "Language: Specify the language you want the templates for.", 1));
     //try tr.addArg(
     //yazap.Arg.booleanOption("version", 'v', "Check the version of Template Runner."),
@@ -30,51 +31,40 @@ pub fn main() !void {
     // -----------------------------------------------------------------------
 
     // zig command
-    var zig_cmd = app.createCommand("zig", "Create a new Zig project.");
+    const zig_cmd = app.createCommand("zig", "Create a new Zig project.");
 
-    try zig_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new Zig project with default templates."));
+    // preserved as example.
+    //try zig_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new Zig project with default templates."));
 
     try tr.addSubcommand(zig_cmd);
 
     // nix command
-    var nix_cmd = app.createCommand("nix", "Create a new Nix project.");
-
-    try nix_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new Nix project with default templates. "));
+    const nix_cmd = app.createCommand("nix", "Create a new Nix project.");
 
     try tr.addSubcommand(nix_cmd);
 
     // python command
-    var python_cmd = app.createCommand("python", "Create a new Python project.");
-
-    try python_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new Python project with default templates. "));
+    const python_cmd = app.createCommand("python", "Create a new Python project.");
 
     try tr.addSubcommand(python_cmd);
 
     // svelte command
-    var svelte_cmd = app.createCommand("svelte", "Create a new svelte project.");
-
-    try svelte_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new svelte project with default templates. "));
+    const svelte_cmd = app.createCommand("svelte", "Create a new svelte project.");
 
     try tr.addSubcommand(svelte_cmd);
 
     // bash command
-    var bash_cmd = app.createCommand("bash", "Create a new bash project.");
-
-    try bash_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new bash project with default templates. "));
+    const bash_cmd = app.createCommand("bash", "Create a new bash project.");
 
     try tr.addSubcommand(bash_cmd);
 
     // lua command
-    var lua_cmd = app.createCommand("lua", "Create a new lua project.");
-
-    try lua_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new lua project with default templates. "));
+    const lua_cmd = app.createCommand("lua", "Create a new lua project.");
 
     try tr.addSubcommand(lua_cmd);
 
     // elixir command
-    var elixir_cmd = app.createCommand("elixir", "Create a new elixir project.");
-
-    try elixir_cmd.addArg(yazap.Arg.booleanOption("default", 'd', "Create a new elixir project with default templates. "));
+    const elixir_cmd = app.createCommand("elixir", "Create a new elixir project.");
 
     try tr.addSubcommand(elixir_cmd);
 
@@ -120,9 +110,70 @@ pub fn main() !void {
         }
         return;
     }
+
+    // python command
+    if (matches.subcommandMatches("python")) |python_cmd_matches| {
+        if (python_cmd_matches.containsArg("default")) {
+            //std.debug.print("\x1b[37mLet's create a new Nix project with default templates. <default>\n", .{});
+            return;
+        } else {
+            //std.debug.print("\x1b[37mLet's create a new Nix project. <no args>\n", .{});
+            handleCMD("python");
+        }
+        return;
+    }
+
+    // svelte command
+    if (matches.subcommandMatches("svelte")) |svelte_cmd_matches| {
+        if (svelte_cmd_matches.containsArg("default")) {
+            //std.debug.print("\x1b[37mLet's create a new Nix project with default templates. <default>\n", .{});
+            return;
+        } else {
+            //std.debug.print("\x1b[37mLet's create a new Nix project. <no args>\n", .{});
+            handleCMD("svelte");
+        }
+        return;
+    }
+
+    // bash command
+    if (matches.subcommandMatches("bash")) |bash_cmd_matches| {
+        if (bash_cmd_matches.containsArg("default")) {
+            //std.debug.print("\x1b[37mLet's create a new Nix project with default templates. <default>\n", .{});
+            return;
+        } else {
+            //std.debug.print("\x1b[37mLet's create a new Nix project. <no args>\n", .{});
+            handleCMD("bash");
+        }
+        return;
+    }
+
+    // lua command
+    if (matches.subcommandMatches("nix")) |lua_cmd_matches| {
+        if (lua_cmd_matches.containsArg("default")) {
+            //std.debug.print("\x1b[37mLet's create a new Nix project with default templates. <default>\n", .{});
+            return;
+        } else {
+            //std.debug.print("\x1b[37mLet's create a new Nix project. <no args>\n", .{});
+            handleCMD("lua");
+        }
+        return;
+    }
+
+    // elixir command
+    if (matches.subcommandMatches("elixir")) |elixir_cmd_matches| {
+        if (elixir_cmd_matches.containsArg("default")) {
+            //std.debug.print("\x1b[37mLet's create a new Nix project with default templates. <default>\n", .{});
+            return;
+        } else {
+            //std.debug.print("\x1b[37mLet's create a new Nix project. <no args>\n", .{});
+            handleCMD("elixir");
+        }
+        return;
+    }
 }
 
 fn handleCMD(lang: []const u8) void {
+    std.debug.print("\x1b[37mGathering {s} templates.\n", .{lang});
     checkFolders(lang);
 
     const templatesStats = copyTemplates(lang);
