@@ -121,7 +121,7 @@ pub fn main() !void {
 }
 
 fn handleZig() bool {
-    if (!checkFolderZig()) {
+    if (!checkFolder("zig")) {
         log.err("\x1b[31mCould not create the templates folder\n", .{});
         return false;
     }
@@ -131,19 +131,22 @@ fn handleZig() bool {
     return true;
 }
 
-fn checkFolderZig() bool {
+fn checkFolder(language: []const u8) bool {
     // TODO: Convert to generic
     const cwd = std.fs.cwd();
-    if (cwd.access("templates/zig", .{ .mode = .read_write })) |_| {
+    const subpath = std.mem.concat(allocator, u8, &[_][]const u8{ "templates/", language }) catch return false;
+    //const subpath: []const u8 = "templates" ++ language;
+    if (cwd.access(subpath, .{ .mode = .read_write })) |_| {
+        log.info("{s} templates folder exists.\n", .{language});
         return true;
     } else |_| {
-        log.info("Zig templates folder not found.\n", .{});
-        cwd.makePath("templates/zig") catch |creationError| {
-            log.err("\x1b[31mError creating the zig templates folder. [{!}]\n", .{creationError});
+        log.info("{s} templates folder not found.\n", .{language});
+        cwd.makePath(subpath) catch |creationError| {
+            log.err("\x1b[31mError creating the {s} templates folder. [{!}]\n", .{ language, creationError });
             return false;
         };
-        _ = cwd.openDir("templates/zig", .{}) catch |err| {
-            log.err("\x1b[31mError accessing the newly created zig templates folder. [{!}]\n", .{err});
+        _ = cwd.openDir(subpath, .{}) catch |err| {
+            log.err("\x1b[31mError accessing the newly created {s} templates folder. [{!}]\n", .{ language, err });
             return false;
         };
         return true;
@@ -329,37 +332,35 @@ fn copyFolderFiles(sourcePath: []const u8, destPath: []const u8) !void {
     // SourcePath is the path to the templates/language-of-choice in the nix-store close to the executable.
     // destPath is the templates/language-of-choice after the cwd.
     var sourceDir = try std.fs.openDirAbsolute(sourcePath, .{ .access_sub_paths = true, .iterate = true });
-    //const destDir = try std.fs.openDirAbsolute(destPath, .{ .access_sub_paths = true, .iterate = true });
     var walker = try sourceDir.walk(allocator);
 
     while (try walker.next()) |entry| {
-        log.debug("Into the walker", .{});
+
+        // Get the paths to the file and where to copy it.
+        const fullSourcePath = try std.fs.path.join(allocator, &.{ sourcePath, entry.path });
+        const fullDestPath = try std.fs.path.join(allocator, &.{ destPath, entry.path });
         switch (entry.kind) {
             std.fs.File.Kind.file => {
-                log.debug("copyFiles: Found a file! [{s}]", .{entry.basename});
-                const currentFile = std.fs.path.join(allocator, &.{ sourcePath, entry.basename }) catch |err| {
+                std.fs.copyFileAbsolute(fullSourcePath, fullDestPath, .{}) catch |err| {
                     return err;
                 };
-                const copyPath = std.fs.path.join(allocator, &.{ destPath, entry.basename }) catch |err| {
+                _ = std.fs.openFileAbsolute(fullDestPath, .{ .mode = .read_write }) catch |err| {
+                    log.err("Could not open the 'copied' file at [{s}]\n[{!}]\n", .{ fullDestPath, err });
                     return err;
                 };
-                log.debug("CopyFiles: currentFile: [{s}]\nCopyPath = [{s}]\n", .{ currentFile, copyPath });
-                std.fs.copyFileAbsolute(currentFile, copyPath, .{}) catch |err| {
-                    return err;
-                };
-                _ = std.fs.openFileAbsolute(copyPath, .{ .mode = .read_write }) catch |err| {
-                    log.err("Could not open the 'copied' file at [{s}]\n[{!}]\n", .{ copyPath, err });
-                    return err;
-                };
+                continue;
             },
             std.fs.File.Kind.directory => {
-                // TODO: Implement. Probably gonna have to be recursive, so I guess it needs serious and good refactoring.
-                //@compileError("CopyFiles is currently unimplemented for Dirs");
-                log.err("CopyFiles is currently not implemented for directories.\n", .{});
+                // No need to handle recursion manually. The walker already traverses subdirectories recursively (depth-first)
+                std.fs.makeDirAbsolute(fullDestPath) catch |err| switch (err) {
+                    error.PathAlreadyExists => {}, // This is fine
+                    else => return err,
+                };
                 continue;
             },
             else => {
-                log.warn("CopyFiles: Unsupported file type. [{s}] [Type: {any}] [Kind: {any}]\nIgnoring.\n", .{ entry.basename, @TypeOf(entry), entry.kind });
+                log.warn("CopyFiles: Unsupported file type. [{s}] [Kind: {any}]\nIgnoring.\n", .{ entry.basename, entry.kind });
+                continue;
             },
         }
     }
