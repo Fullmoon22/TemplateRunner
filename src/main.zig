@@ -103,35 +103,29 @@ pub fn main() !void {
             return;
         } else {
             //std.debug.print("Let's create a new Zig project. <no args>\n", .{});
-            _ = handleZig();
+            //handleZig();
+            handleCMD("zig");
         }
         return;
     }
 
     // nix command
-    if (matches.subcommandMatches("nix")) |zig_cmd_matches| {
-        if (zig_cmd_matches.containsArg("default")) {
-            std.debug.print("Let's create a new Nix project with default templates. <default>\n", .{});
+    if (matches.subcommandMatches("nix")) |nix_cmd_matches| {
+        if (nix_cmd_matches.containsArg("default")) {
+            //std.debug.print("\x1b[37mLet's create a new Nix project with default templates. <default>\n", .{});
             return;
         } else {
-            std.debug.print("\x1b[31mLet's create a new Nix project. <no args>\n", .{});
+            //std.debug.print("\x1b[37mLet's create a new Nix project. <no args>\n", .{});
+            handleCMD("nix");
         }
         return;
     }
 }
 
-fn handleZig() void {
-    if (!checkFolder("zig")) {
-        log.err("\x1b[31mCould not create the templates folder\n", .{});
-        return false;
-    }
+fn handleCMD(lang: []const u8) void {
+    checkFolders(lang);
 
-    if (!checkFolder("shells")) {
-        log.err("\x1b[31mCould not create the shells folder\n", .{});
-        return false;
-    }
-
-    const templatesStats = copyTemplates("zig");
+    const templatesStats = copyTemplates(lang);
 
     const shellsStats = copyShells();
 
@@ -338,9 +332,19 @@ fn copyFolderFiles(sourcePath: []const u8, destPath: []const u8) !CopyResult {
 
 fn printStats(templateStats: ?CopyResult, shellStats: ?CopyResult) void {
     if (templateStats) |stats| {
-        std.debug.print("Successfully copied {d} files. [{d} failed/{d} ignored]\n", .{ stats.success, stats.failure, stats.ignored });
+        std.debug.print("\x1b[37mSuccessfully copied {d} files. [{d} failed/{d} ignored]\n", .{ stats.success, stats.failure, stats.ignored });
     }
     if (shellStats) |stats| {
-        std.debug.print("Successfully copied {d} shells. [{d} failed/{d} ignored]\n", .{ stats.success, stats.failure, stats.ignored });
+        std.debug.print("\x1b[37mSuccessfully copied {d} shells. [{d} failed/{d} ignored]\n", .{ stats.success, stats.failure, stats.ignored });
+    }
+}
+
+fn checkFolders(lang: []const u8) void {
+    if (!checkFolder(lang)) {
+        log.err("\x1b[31mCould not create the templates/{s} folder\n", .{lang});
+    }
+
+    if (!checkFolder("shells")) {
+        log.err("\x1b[31mCould not create the shells folder\n", .{});
     }
 }
